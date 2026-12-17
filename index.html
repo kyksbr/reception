@@ -995,18 +995,46 @@
 
 
 
-    function parseShorthand(text) {
+function parseShorthand(text) {
       var castNames = castList.map(function(c) { return c.name; }).sort(function(a, b) { return b.length - a.length; });
       var items = [];
-      var rest = text.replace(/[\s、,，・/／]+/g, '');
-      while (rest.length > 0) {
-        var cast = null;
+      var lastCast = null;
+      // 全角数字・全角コロン・全角ｎｐも読み取る
+      var rest = text
+        .replace(/[０-９]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+        .replace(/：/g, ':')
+        .replace(/[Ｎｎ]/g, 'n')
+        .replace(/[Ｐｐ]/g, 'p')
+        .replace(/[\s、,，・/／]+/g, '');
+
+      function castAt(s) {
         for (var i = 0; i < castNames.length; i++) {
-          if (rest.indexOf(castNames[i]) === 0) { cast = castNames[i]; break; }
+          if (s.indexOf(castNames[i]) === 0) return castNames[i];
         }
-        if (!cast) break;
-        rest = rest.slice(cast.length);
-        var m = rest.match(/^(\d{1,2})(?::(\d{2}))?/);
+        return null;
+      }
+      // 先頭が「時刻」かどうか（コース数字50/75/100/150とは区別する）
+      function timeAt(s) {
+        var m = s.match(/^(\d{1,2})(?::(\d{2}))?(?!\d)/);
+        if (!m) return null;
+        var hour = parseInt(m[1], 10);
+        if (hour > 29) return null;
+        if (m[2] && parseInt(m[2], 10) > 59) return null;
+        return m;
+      }
+
+      while (rest.length > 0) {
+        // 女の子の名前は省略でき、省略したら直前の子を引き継ぐ
+        // 例：きほ18青田中19オレンジ高田（19時もきほ）
+        var cast = castAt(rest);
+        if (cast) {
+          rest = rest.slice(cast.length);
+        } else if (lastCast && timeAt(rest)) {
+          cast = lastCast;
+        } else {
+          break;
+        }
+        var m = timeAt(rest);
         if (!m) break;
         var hour = parseInt(m[1], 10);
         var min = m[2] ? m[2] : '00';
@@ -1015,56 +1043,62 @@
         if (rest.indexOf('オレンジ') === 0) { advanceType = 'early'; advanceKey = 'g2-mid'; advanceFee = 2000; rest = rest.slice(4); }
         else if (rest.indexOf('青') === 0) { advanceType = 'early'; advanceKey = 'g2-early'; advanceFee = 3000; rest = rest.slice(1); }
         else if (rest.indexOf('緑') === 0) { advanceType = 'early'; advanceKey = 'other'; advanceFee = -2000; rest = rest.slice(1); }
-        // お客様名: 次のキャスト名+時刻、またはコース数字(50/75/100/150)の手前まで
+        // お客様名: 次の予約（キャスト名+時刻、または時刻だけ）、
+        // コース数字(50/75/100/150)、区分(純/n/p/初)の手前まで
         var nameEnd = rest.length;
         for (var j = 1; j < rest.length; j++) {
           var sub = rest.slice(j);
-          var isNext = castNames.some(function(cn) {
-            return sub.indexOf(cn) === 0 && /^\d{1,2}/.test(sub.slice(cn.length));
-          });
-          if (isNext) { nameEnd = j; break; }
+          var cn = castAt(sub);
+          if (cn && timeAt(sub.slice(cn.length))) { nameEnd = j; break; }
           if (/^(50|75|100|150)(分)?/.test(sub)) { nameEnd = j; break; }
-          if (/^(純|N|P|n|p|Ｎ|Ｐ|ｎ|ｐ|初)/.test(sub)) { nameEnd = j; break; }
+          if (/^(純|[NnPp]|初)/.test(sub)) { nameEnd = j; break; }
+          if (timeAt(sub)) { nameEnd = j; break; }
         }
         var name = rest.slice(0, nameEnd);
         rest = rest.slice(nameEnd);
+        // 区分とコースは順番を問わず読む（例：田中純100 / 祐介75n / 高田N初100）
         var attrJun = false, attrN = false, attrP = false, visitFirst = false;
-        var attrFound = true;
-        while (attrFound) {
-          attrFound = false;
-          if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); attrFound = true; }
-          else if (/^[NnＮｎ]/.test(rest)) { attrN = true; rest = rest.slice(1); attrFound = true; }
-          else if (/^[PpＰｐ]/.test(rest)) { attrP = true; rest = rest.slice(1); attrFound = true; }
-          else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
-        }
         var course = 50;
-        var cm = rest.match(/^(50|75|100|150)(分)?/);
-        if (cm) { course = parseInt(cm[1], 10); rest = rest.slice(cm[0].length); }
-        // コースの後に区分が来る書き方（例：75n）にも対応
-        attrFound = true;
-        while (attrFound) {
-          attrFound = false;
-          if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); attrFound = true; }
-          else if (/^[NnＮｎ]/.test(rest)) { attrN = true; rest = rest.slice(1); attrFound = true; }
-          else if (/^[PpＰｐ]/.test(rest)) { attrP = true; rest = rest.slice(1); attrFound = true; }
-          else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
+        var consumed = true;
+        while (consumed) {
+          consumed = false;
+          if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); consumed = true; }
+          else if (/^[Nn]/.test(rest)) { attrN = true; rest = rest.slice(1); consumed = true; }
+          else if (/^[Pp]/.test(rest)) { attrP = true; rest = rest.slice(1); consumed = true; }
+          else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); consumed = true; }
+          else {
+            // コースの直後に次の時刻が続く書き方（例：塩川7522和田、久我10022青平井）も読む
+            var courses = [150, 100, 75, 50];
+            for (var ci = 0; ci < courses.length; ci++) {
+              var cs = String(courses[ci]);
+              if (rest.indexOf(cs) !== 0) continue;
+              var after = rest.slice(cs.length);
+              if (after.indexOf('分') === 0) after = after.slice(1);
+              if (after === '' || !/^\d/.test(after) || timeAt(after)) {
+                course = courses[ci];
+                rest = after;
+                consumed = true;
+                break;
+              }
+            }
+          }
         }
         if (!attrJun && !attrN && !attrP) attrJun = true;
-        if (name) {
-          items.push({
-            cast: cast,
-            time: (hour < 10 ? '0' + hour : '' + hour) + ':' + min,
-            name: name,
-            course: course,
-            attrJun: attrJun,
-            attrN: attrN,
-            attrP: attrP,
-            visitFirst: visitFirst,
-            advanceType: advanceType,
-            advanceKey: advanceKey,
-            advanceFee: advanceFee
-          });
-        }
+        if (!name) break;
+        items.push({
+          cast: cast,
+          time: (hour < 10 ? '0' + hour : '' + hour) + ':' + min,
+          name: name,
+          course: course,
+          attrJun: attrJun,
+          attrN: attrN,
+          attrP: attrP,
+          visitFirst: visitFirst,
+          advanceType: advanceType,
+          advanceKey: advanceKey,
+          advanceFee: advanceFee
+        });
+        lastCast = cast;
       }
       return items;
     }
