@@ -1024,7 +1024,7 @@
           });
           if (isNext) { nameEnd = j; break; }
           if (/^(50|75|100|150)(分)?/.test(sub)) { nameEnd = j; break; }
-          if (/^(純|N|P|初)/.test(sub)) { nameEnd = j; break; }
+          if (/^(純|N|P|n|p|Ｎ|Ｐ|ｎ|ｐ|初)/.test(sub)) { nameEnd = j; break; }
         }
         var name = rest.slice(0, nameEnd);
         rest = rest.slice(nameEnd);
@@ -1033,8 +1033,8 @@
         while (attrFound) {
           attrFound = false;
           if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); attrFound = true; }
-          else if (rest.indexOf('N') === 0) { attrN = true; rest = rest.slice(1); attrFound = true; }
-          else if (rest.indexOf('P') === 0) { attrP = true; rest = rest.slice(1); attrFound = true; }
+          else if (/^[NnＮｎ]/.test(rest)) { attrN = true; rest = rest.slice(1); attrFound = true; }
+          else if (/^[PpＰｐ]/.test(rest)) { attrP = true; rest = rest.slice(1); attrFound = true; }
           else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
         }
         if (!attrJun && !attrN && !attrP) attrJun = true;
