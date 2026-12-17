@@ -332,7 +332,7 @@
   <!-- 一括登録 -->
   <div class="section">
     <div class="section-title">予約の一括登録</div>
-    <textarea id="import-json" placeholder="例：きほ18青田中19オレンジ高田（コースは名前の後に100など、省略で50分）" style="width:100%; min-height:70px; padding:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:12px;"></textarea>
+    <textarea id="import-json" placeholder="例：きほ18青田中純19オレンジ高田N初100（名前の後に純/N/P/初、コース省略で50分）" style="width:100%; min-height:70px; padding:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:12px;"></textarea>
     <button type="button" class="btn-action" onclick="importReservations()" style="margin-top:10px;">まとめて登録する</button>
   </div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -1024,9 +1024,20 @@
           });
           if (isNext) { nameEnd = j; break; }
           if (/^(50|75|100|150)(分)?/.test(sub)) { nameEnd = j; break; }
+          if (/^(純|N|P|初)/.test(sub)) { nameEnd = j; break; }
         }
         var name = rest.slice(0, nameEnd);
         rest = rest.slice(nameEnd);
+        var attrJun = false, attrN = false, attrP = false, visitFirst = false;
+        var attrFound = true;
+        while (attrFound) {
+          attrFound = false;
+          if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); attrFound = true; }
+          else if (rest.indexOf('N') === 0) { attrN = true; rest = rest.slice(1); attrFound = true; }
+          else if (rest.indexOf('P') === 0) { attrP = true; rest = rest.slice(1); attrFound = true; }
+          else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
+        }
+        if (!attrJun && !attrN && !attrP) attrJun = true;
         var course = 50;
         var cm = rest.match(/^(50|75|100|150)(分)?/);
         if (cm) { course = parseInt(cm[1], 10); rest = rest.slice(cm[0].length); }
@@ -1036,7 +1047,10 @@
             time: (hour < 10 ? '0' + hour : '' + hour) + ':' + min,
             name: name,
             course: course,
-            attrJun: true,
+            attrJun: attrJun,
+            attrN: attrN,
+            attrP: attrP,
+            visitFirst: visitFirst,
             advanceType: advanceType,
             advanceKey: advanceKey,
             advanceFee: advanceFee
@@ -1072,8 +1086,8 @@
           advanceFee: it.advanceFee || 0,
           selectedCourse: it.course || 50,
           attrJun: !!it.attrJun,
-          attrN: false, attrP: false, attrF: !it.attrJun,
-          visitFirst: false, firstDetail: '', visitRepeat: true,
+          attrN: !!it.attrN, attrP: !!it.attrP, attrF: !(it.attrJun || it.attrN || it.attrP),
+          visitFirst: !!it.visitFirst, firstDetail: '', visitRepeat: !it.visitFirst,
           siteDisc: 'none', reviewDisc: false
         });
         added++;
