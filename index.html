@@ -79,6 +79,18 @@
   </style>
 </head>
 <body>
+  <!-- ログイン画面（クラウド共有用） -->
+  <div id="login-overlay" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.97); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:#1e293b; border:1px solid #334155; border-radius:12px; padding:24px; width:100%; max-width:360px;">
+      <div style="font-size:16px; font-weight:bold; color:#fbbf24; margin-bottom:6px;">ログイン</div>
+      <div style="font-size:12px; color:#94a3b8; margin-bottom:16px;">予約データを共有するため、スタッフ用アカウントでログインしてください</div>
+      <input id="login-email" type="email" placeholder="メールアドレス" style="width:100%; padding:12px; margin-bottom:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:14px;">
+      <input id="login-password" type="password" placeholder="パスワード" style="width:100%; padding:12px; margin-bottom:14px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:14px;">
+      <button type="button" onclick="doLogin()" style="width:100%; padding:13px; border:none; border-radius:8px; background:#fbbf24; color:#0f172a; font-size:15px; font-weight:bold; cursor:pointer;">ログイン</button>
+      <div id="login-error" style="font-size:12px; color:#f87171; margin-top:10px; min-height:16px;"></div>
+    </div>
+  </div>
+
 
   <h1>受付・料金自動計算システム</h1>
 
@@ -315,6 +327,10 @@
     <button type="button" class="btn-success" onclick="completePayment()">会計確定（リストから削除）</button>
   </div>
 
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script>
     var prices = {
       royal:   { 50: 17000, 75: 25000, 100: 36000, 150: 55000 },
@@ -439,11 +455,64 @@
     var loadedReservationId = null;
     var isListOpen = false;
 
+    // --- クラウド共有（Firebase） ---
+    var firebaseConfig = {
+      apiKey: "AIzaSyBny0jx37laPMk6HECybr-mpR9pWEmXa5I",
+      authDomain: "royal-3e24c.firebaseapp.com",
+      projectId: "royal-3e24c",
+      storageBucket: "royal-3e24c.firebasestorage.app",
+      messagingSenderId: "988618889169",
+      appId: "1:988618889169:web:f55e4dadde2e35fcc832f0",
+      measurementId: "G-M3MTWZX9VN"
+    };
+    var cloudReady = false;
+    var cloudDocRef = null;
+    try {
+      firebase.initializeApp(firebaseConfig);
+      cloudDocRef = firebase.firestore().collection('reservations').doc('shared');
+      firebase.auth().onAuthStateChanged(function(user) {
+        var overlay = document.getElementById('login-overlay');
+        if (user) {
+          cloudReady = true;
+          if (overlay) overlay.style.display = 'none';
+          cloudDocRef.onSnapshot(function(snap) {
+            if (snap.exists && snap.data() && Array.isArray(snap.data().items)) {
+              reservations = snap.data().items;
+              try { localStorage.setItem('calc_system_reservations', JSON.stringify(reservations)); } catch (e) {}
+              renderReservationList();
+            }
+          }, function(err) { console.error('クラウド読み込みエラー:', err); });
+        } else {
+          cloudReady = false;
+          if (overlay) overlay.style.display = 'flex';
+        }
+      });
+    } catch (e) {
+      console.error('Firebase初期化エラー:', e);
+    }
+
+    function doLogin() {
+      var email = document.getElementById('login-email').value.trim();
+      var password = document.getElementById('login-password').value;
+      var errElem = document.getElementById('login-error');
+      errElem.innerText = '';
+      firebase.auth().signInWithEmailAndPassword(email, password).catch(function(err) {
+        errElem.innerText = 'ログインに失敗しました。メールアドレスとパスワードを確認してください。';
+        console.error(err);
+      });
+    }
+
     function saveStorage() {
       try {
         localStorage.setItem('calc_system_reservations', JSON.stringify(reservations));
       } catch (e) {
         console.error('保存に失敗しました:', e);
+      }
+      if (cloudReady && cloudDocRef) {
+        cloudDocRef.set({ items: reservations, updatedAt: Date.now() }).catch(function(err) {
+          console.error('クラウド保存エラー:', err);
+          alert('クラウドへの保存に失敗しました。通信環境を確認してください。');
+        });
       }
     }
 
