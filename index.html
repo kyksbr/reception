@@ -1037,10 +1037,19 @@
           else if (/^[PpＰｐ]/.test(rest)) { attrP = true; rest = rest.slice(1); attrFound = true; }
           else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
         }
-        if (!attrJun && !attrN && !attrP) attrJun = true;
         var course = 50;
         var cm = rest.match(/^(50|75|100|150)(分)?/);
         if (cm) { course = parseInt(cm[1], 10); rest = rest.slice(cm[0].length); }
+        // コースの後に区分が来る書き方（例：75n）にも対応
+        attrFound = true;
+        while (attrFound) {
+          attrFound = false;
+          if (rest.indexOf('純') === 0) { attrJun = true; rest = rest.slice(1); attrFound = true; }
+          else if (/^[NnＮｎ]/.test(rest)) { attrN = true; rest = rest.slice(1); attrFound = true; }
+          else if (/^[PpＰｐ]/.test(rest)) { attrP = true; rest = rest.slice(1); attrFound = true; }
+          else if (rest.indexOf('初') === 0) { visitFirst = true; rest = rest.slice(1); attrFound = true; }
+        }
+        if (!attrJun && !attrN && !attrP) attrJun = true;
         if (name) {
           items.push({
             cast: cast,
