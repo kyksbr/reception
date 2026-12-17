@@ -332,7 +332,7 @@
   <!-- 一括登録 -->
   <div class="section">
     <div class="section-title">予約の一括登録</div>
-    <textarea id="import-json" placeholder="一括登録用データを貼り付け" style="width:100%; min-height:70px; padding:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:12px;"></textarea>
+    <textarea id="import-json" placeholder="例：きほ18青田中19オレンジ高田（コースは名前の後に100など、省略で50分）" style="width:100%; min-height:70px; padding:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:12px;"></textarea>
     <button type="button" class="btn-action" onclick="importReservations()" style="margin-top:10px;">まとめて登録する</button>
   </div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -994,11 +994,64 @@
     }
 
 
+
+    function parseShorthand(text) {
+      var castNames = castList.map(function(c) { return c.name; }).sort(function(a, b) { return b.length - a.length; });
+      var items = [];
+      var rest = text.replace(/[\s、,，・/／]+/g, '');
+      while (rest.length > 0) {
+        var cast = null;
+        for (var i = 0; i < castNames.length; i++) {
+          if (rest.indexOf(castNames[i]) === 0) { cast = castNames[i]; break; }
+        }
+        if (!cast) break;
+        rest = rest.slice(cast.length);
+        var m = rest.match(/^(\d{1,2})(?::(\d{2}))?/);
+        if (!m) break;
+        var hour = parseInt(m[1], 10);
+        var min = m[2] ? m[2] : '00';
+        rest = rest.slice(m[0].length);
+        var advanceType = 'none', advanceKey = '', advanceFee = 0;
+        if (rest.indexOf('オレンジ') === 0) { advanceType = 'early'; advanceKey = 'g2-mid'; advanceFee = 2000; rest = rest.slice(4); }
+        else if (rest.indexOf('青') === 0) { advanceType = 'early'; advanceKey = 'g2-early'; advanceFee = 3000; rest = rest.slice(1); }
+        else if (rest.indexOf('緑') === 0) { advanceType = 'early'; advanceKey = 'other'; advanceFee = -2000; rest = rest.slice(1); }
+        // お客様名: 次のキャスト名+時刻、またはコース数字(50/75/100/150)の手前まで
+        var nameEnd = rest.length;
+        for (var j = 1; j < rest.length; j++) {
+          var sub = rest.slice(j);
+          var isNext = castNames.some(function(cn) {
+            return sub.indexOf(cn) === 0 && /^\d{1,2}/.test(sub.slice(cn.length));
+          });
+          if (isNext) { nameEnd = j; break; }
+          if (/^(50|75|100|150)(分)?/.test(sub)) { nameEnd = j; break; }
+        }
+        var name = rest.slice(0, nameEnd);
+        rest = rest.slice(nameEnd);
+        var course = 50;
+        var cm = rest.match(/^(50|75|100|150)(分)?/);
+        if (cm) { course = parseInt(cm[1], 10); rest = rest.slice(cm[0].length); }
+        if (name) {
+          items.push({
+            cast: cast,
+            time: (hour < 10 ? '0' + hour : '' + hour) + ':' + min,
+            name: name,
+            course: course,
+            attrJun: true,
+            advanceType: advanceType,
+            advanceKey: advanceKey,
+            advanceFee: advanceFee
+          });
+        }
+      }
+      return items;
+    }
+
     function importReservations() {
       var raw = document.getElementById('import-json').value.trim();
       if (!raw) { alert('一括登録用データを貼り付けてください'); return; }
       var items;
-      try { items = JSON.parse(raw); } catch (e) { alert('データの形式が正しくありません'); return; }
+      try { items = JSON.parse(raw); } catch (e) { items = parseShorthand(raw); }
+      if (!items || items.length === 0) { alert('読み取れませんでした。例：きほ18青田中19オレンジ高田'); return; }
       if (!Array.isArray(items)) { alert('データの形式が正しくありません'); return; }
       var added = 0;
       items.forEach(function(it) {
