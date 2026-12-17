@@ -328,6 +328,13 @@
   </div>
 
 
+
+  <!-- 一括登録 -->
+  <div class="section">
+    <div class="section-title">予約の一括登録</div>
+    <textarea id="import-json" placeholder="一括登録用データを貼り付け" style="width:100%; min-height:70px; padding:10px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:#f8fafc; font-size:12px;"></textarea>
+    <button type="button" class="btn-action" onclick="importReservations()" style="margin-top:10px;">まとめて登録する</button>
+  </div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -984,6 +991,45 @@
       renderReservationList();
       resetForm();
       alert(isUpdate ? '予約内容を更新しました' : '新規予約を登録しました');
+    }
+
+
+    function importReservations() {
+      var raw = document.getElementById('import-json').value.trim();
+      if (!raw) { alert('一括登録用データを貼り付けてください'); return; }
+      var items;
+      try { items = JSON.parse(raw); } catch (e) { alert('データの形式が正しくありません'); return; }
+      if (!Array.isArray(items)) { alert('データの形式が正しくありません'); return; }
+      var added = 0;
+      items.forEach(function(it) {
+        var castIdx = castList.findIndex(function(c) { return c.name === it.cast; });
+        var exists = reservations.some(function(r) {
+          return r.time === it.time && r.name === it.name && r.selectedCastIndex === castIdx;
+        });
+        if (exists) return;
+        reservations.push({
+          id: Date.now() + Math.floor(Math.random() * 100000) + added,
+          time: it.time,
+          name: it.name,
+          isNomination: castIdx >= 0,
+          selectedCastIndex: castIdx,
+          currentRank: castIdx >= 0 ? castList[castIdx].rank : 'royal',
+          advanceType: it.advanceType || 'none',
+          advanceKey: it.advanceKey || '',
+          advanceFee: it.advanceFee || 0,
+          selectedCourse: it.course || 50,
+          attrJun: !!it.attrJun,
+          attrN: false, attrP: false, attrF: !it.attrJun,
+          visitFirst: false, firstDetail: '', visitRepeat: true,
+          siteDisc: 'none', reviewDisc: false
+        });
+        added++;
+      });
+      reservations.sort(function(a, b) { return a.time.localeCompare(b.time); });
+      saveStorage();
+      renderReservationList();
+      document.getElementById('import-json').value = '';
+      alert(added + '件の予約を登録しました');
     }
 
     function renderReservationList() {
